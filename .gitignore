@@ -1,0 +1,10 @@
+.DS_Store
+__pycache__/
+*.pyc
+*.log
+*.jsonl
+devices.json
+state.json
+nano3s_test_report*.md
+.env
+.nano3s_poc/
