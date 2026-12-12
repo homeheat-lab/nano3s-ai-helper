@@ -2,7 +2,9 @@
 
 **v0.1.0-alpha** · An unofficial hobby project for the Avalon Nano 3S. [简体中文](README_CN.md)
 
-I wanted a quick way to check my miner and switch it to Eco without reaching for my phone. This guide gives a local AI assistant a small, dependency-free tool to do that.
+I wanted Avalon Nano 3S remote control from my computer so I could check my miner and switch it to quiet Eco mode. This guide uses small, dependency-free scripts for local LAN automation.
+
+![Nano 3S AI Helper Demo Preview](demo.gif)
 
 - Find the miner on your LAN and read temperature, hashrate, fan speed and shares.
 - Switch Eco, Standard or Super, change the light and return the fan to Auto.
