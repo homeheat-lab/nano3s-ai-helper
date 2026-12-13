@@ -2,19 +2,21 @@
 
 **v0.1.0-alpha** · Avalon Nano 3S 的非官方个人项目。[English](README.md)
 
-我想在电脑上随手查看矿机状态，也能远程切换静音 Eco 档。这份指南用两个无第三方依赖的小脚本实现局域网自动控制，无需修改原厂固件。
+如果 App 或机身不直接显示芯片温度，可以在电脑上通过局域网直接读取 Canaan Avalon Nano 3S 的芯片温度。指南中的脚本无第三方依赖，通过 TCP 4028 连接，使用原厂固件即可，无需刷机。
 
 ![Nano 3S AI Helper 演示预览](demo.gif)
 
-- 在局域网发现矿机，查看温度、算力、风扇和份额。
-- 切换 Eco、Standard、Super，调灯或恢复自动风扇。
-- 检查三个矿池槽，确认后同步备用槽或重启。
+- 在局域网发现矿机，读取芯片温度、算力、风扇转速和份额。
+- 在 Eco / Standard / Super 间切换，夜间需要安静时可用 Eco 档。也可以调灯或恢复风扇自动控制。
+- 用 `check-pool` 检查全部 3 个矿池槽位，确认后再同步备用槽或重启。
 
 ## 快速开始
 
 1. 让电脑和矿机连接同一局域网。
 2. 把[部署指南](NANO3S_AI_DEPLOY.md)交给能保存文件、运行本机命令的 AI。Windows 可以直接用自带的 PowerShell。
 3. 发送指南里的初始化提示词，然后试试 `status` 或 `mode eco`。
+
+可用 Windows 任务计划程序（Task Scheduler）或 cron 定时运行 CLI，按夜间或峰谷电价时段自动执行 `mode eco` 和 `mode standard` 来切换档位。
 
 ## 安全提醒
 
