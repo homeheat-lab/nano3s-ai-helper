@@ -1,9 +1,11 @@
-# Avalon Nano 3S 日常控制
+# Avalon Nano 3S 日常控制 · v0.2.0
+
+实测固件为 `Nano3s-25021401_56abae7`。请配合官方 Avalon Family App 使用。若新版官方固件有新增支持，欢迎在 GitHub Discussions 反馈。
 
 ## 准备
 
 1. 让电脑与矿机连接同一个家庭局域网（Wi-Fi 或网线）。
-2. 使用能在电脑上保存文件和运行命令的 AI。Windows 自带 PowerShell，无需预装 Python。
+2. 使用能在电脑上保存文件和运行命令的 AI。Windows 可用自带的 Windows PowerShell 5.1，请以 UTF-8 BOM 保存 PowerShell 脚本。
 
 ## 一次性初始化
 
@@ -20,29 +22,49 @@
 5. 检查矿池页面显示的地址和矿工名。
 6. 可以发脱敏截图给 AI，请它指引下一步。
 
-## 六个日常用法
+## 远程控制（离家安全操作）
+
+- 家里留一台与设备同网的常开电脑，接通电源并关闭自动休眠。
+- 手机使用支持远程连接本机工作区的 AI 会话，或通过私有加密内网通道连接这台电脑。
+- 开启多因素验证，限制可访问的账号。
+- 先在家中电脑运行 `status` 核对 IP 和温度，再执行预设并复查。
+- 严禁将 TCP 4028 暴露到公网。
+
+当前实测固件 `25021401_56abae7` 不支持 TCP 4028 软关机。需要停机时请使用官方 Avalon Family App、机身电源键，或按设备手册完成散热与停机流程后使用符合额定负载的智能插座。只想降低功耗时用 `mode eco`。
+
+## 日常用法
 
 以下子命令放在 `python3 nano3s_ctl.py` 或 `powershell -File .\nano3s_ctl.ps1` 后面。多台设备时，Python 在子命令参数后加 IP，PowerShell 用 `-Target IP`。
 
 | 想做什么 | 子命令 |
 | --- | --- |
+| 场景 | `preset quiet` 节能、自动风扇、关灯；`preset cool` 风扇 70%、标准档；`preset balanced` 标准档、自动风扇、暖灯。灯光受限时查看 `led_skipped`。 |
+| 只读体检 | `doctor` 或 `doctor --all`（PowerShell 用 `doctor -All`）。稳定后用 `status --save-baseline` 或 `status -SaveBaseline` 更新同档对比基线。开机不足 600 秒保存时标记 `cold_start_baseline: true`，该基线不触发温漂提醒。 |
+| 定时预览 | `schedule --night 22:30 --day 07:00` 或 `schedule -Night 22:30 -Day 07:00`。默认夜间 quiet、白天 balanced。用 `--night-action`、`--day-action`（`-NightAction`、`-DayAction`）指定带引号的动作，如 `"fan auto"`。 |
 | 看温度、算力和风扇 | `status` |
+| 看温度、算力和风扇趋势 | `trend [target] [--limit N] [--html]`（PowerShell 用 `trend [-Target IP] [-Limit N] [-Html]`）。默认看最近 24 条，可选 1–200 条。加导出选项可在状态目录生成离线图表 `trend_chart.html`。 |
 | 调整功耗 | `mode eco`、`mode standard` 或 `mode super`。Super 约 100 秒进入稳态，芯片温度约 100°C。 |
 | 调灯 | `led warm` 或 `led off`。如提示灯光门禁，先在官方 App 里调灯一次。 |
 | 调整风扇 | `fan 50` 等约 15 秒让转速稳定。`fan auto` 在温度允许时先降低转速，再恢复自动控制。用 `fan_rpm` 判断实际转速，`FanR` 表示风扇百分比。 |
 | 检查或同步备用矿池 | `check-pool`。确认后用 `init-pool --fix-backup-slots --confirm`（PowerShell 用 `init-pool -FixBackupSlots -ConfirmAction`）。同步完成会重启。 |
 | 重启 | 确认后用 `reboot --confirm`（PowerShell 用 `reboot -ConfirmAction`）。两次重启至少间隔 5 分钟。`:4028` 通常约 20 秒恢复，矿池设置时最多轮询 60 秒。 |
+| 远程软开关机（实验性） | `power off --confirm` 或 `power on`（PowerShell 用 `power off -ConfirmAction` 或 `power on`）。当前实测固件不支持 TCP 4028 软关机，停机与降功耗方式见上文。 |
 
-全新设备可用 `init-pool --url URL --user WORKER --confirm`（PowerShell 用 `init-pool -Url URL -User WORKER -ConfirmAction`）。设备管理员口令通过本机环境变量 `AVALON_PASSWORD` 提供，未设置时使用出厂默认值。矿池如需专用口令，可用 `--password` 或 `-Password`。重启后等 1–2 分钟再看 Accepted 份额。远程软开关机请用官方 App，或到设备旁按电源键。
+Python 和 PowerShell 返回相同的定时预览结构。按实际使用的脚本选择输出：Python 用 `cron`，Windows PowerShell 用 `schtasks_create` 和 `schtasks_delete`。默认每天使用同一组日间与夜间时间。成对提供 `--weekend-night 23:30 --weekend-day 09:00` 或 `-WeekendNight 23:30 -WeekendDay 09:00` 可单独设置周末。日间和夜间动作适用于两组。
+
+预览只生成文本。以执行定时任务的电脑本地时间为准。使用前请确认脚本位于命令中的路径，任务账户可访问同一状态目录。将解码后的命令用于用户 crontab 或 Windows cmd.exe。
+
+全新设备可用 `init-pool --url URL --user WORKER --confirm`（PowerShell 用 `init-pool -Url URL -User WORKER -ConfirmAction`）。设备管理员口令通过本机环境变量 `AVALON_PASSWORD` 提供，未设置时使用出厂默认值。矿池如需专用口令，可用 `--password` 或 `-Password`。重启后等 1–2 分钟再看 Accepted 份额。修改矿池、重启或远程软关机前，请先取得用户明确确认。固件接受软开关机请求后，请核实机器是否实际进入待机或恢复运行。
 
 ## 安全提醒
 
 - 请勿在聊天中发送助记词、私钥或密码。
 - 仅在家庭局域网内使用，别把 TCP 4028 映射到公网。
 - 三个槽均未配置且未上锁时才可初始化矿池，地址须包含 1–65535 的端口。备用槽只能从已配置的槽 0 同步。
-- 改矿池或重启前，请先核对设备并确认操作。
+- 改矿池、重启或远程软关机前，请先核对设备并请用户明确确认。
 - 温度达到 105°C 或未知时，仍可切换 Eco 或将风扇设为 50%–100%。
-- 调灯或改风扇后，请到设备旁确认效果。
+- Super 禁用低于 50% 的手动风扇。先用 `fan auto` 或 `fan 50` 解锁。请在同一电脑串行控制。
+- 灯光状态可能有 8–12 秒延迟生效，建议稍等约 10 秒后再回读。调灯或改风扇后，请到设备旁确认效果。
 - 试用结束后恢复原本的档位、灯光和风扇设置。
 
 ## 附录 A · `SKILL.md`
@@ -56,7 +78,12 @@ description: Read and control an Avalon Nano 3S on the local network.
 # Nano 3S 控制
 
 使用本目录的 `nano3s_ctl.py` 或 `nano3s_ctl.ps1`。先用 discover 和 status 核对目标设备。
-改矿池或重启前请用户明确确认。只同步 slot 0 的地址和矿工名到备用槽。
+用 doctor 或 doctor --all（PowerShell 用 doctor -All）只读体检，同档比较基线。
+status 和 doctor 每次成功后会在 history.json 中为每台设备保留最近 200 条读数。用 trend [target] [--limit N] [--html]（PowerShell 用 trend [-Target IP] [-Limit N] [-Html]）汇总最近 24 条读数，可选 1–200 条。没有历史时先只读采样一次。加导出选项可生成脱敏离线图表，输出中的 html_path 是本机文件路径。
+按需使用 preset quiet、cool 或 balanced，请转述返回的 notes。若 led_skipped 为真也请转述 led_note。
+schedule 只生成定时命令，不安装。离家仅通过受保护的家中工作区或私有加密通道操作，禁止公网开放 4028。
+改矿池、重启或远程软关机前请用户明确确认。只同步 slot 0 的地址和矿工名到备用槽。
+当前实测固件 25021401_56abae7 不支持 TCP 4028 软关机。实验性软开关机取决于固件支持。确认后用 power off --confirm（PowerShell 用 power off -ConfirmAction），用 power on 唤醒。核实待机或唤醒结果。固件拒绝时指引用户使用官方 App 或机身电源键。
 设备管理员口令由用户在本机通过 AVALON_PASSWORD 提供，禁止在聊天或日志中记录。
 调档时保留温度保护；调灯或改风扇后请用户现场确认，试用后恢复原设置。
 ```
@@ -67,6 +94,7 @@ description: Read and control an Avalon Nano 3S on the local network.
 #!/usr/bin/env python3
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import hashlib
 import ipaddress
 import json
@@ -75,6 +103,7 @@ import os
 from pathlib import Path
 import re
 import socket
+from statistics import mean
 import sys
 import tempfile
 import time
@@ -100,6 +129,8 @@ debug privileged voltage freq smart-speed ledmode setpool nightlamp
 READ_ONLY = {"version", "summary", "pools", "estats", "stats", "devs"}
 BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 BECH32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+HISTORY_CAP = 200
+SPARKLINE = "_.-:=+*#"
 
 
 def state_dir():
@@ -114,21 +145,53 @@ def load(name):
         return {}
 
 
-def save(name, value):
+def save(name, value, *, as_text=False):
     directory = state_dir()
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", dir=directory, delete=False) as stream:
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False) as stream:
         tmp = Path(stream.name)
         try:
-            json.dump(value, stream)
+            stream.write(value if as_text else json.dumps(value))
             stream.close()
             tmp.replace(directory / name)
         finally:
             tmp.unlink(missing_ok=True)
 
 
+@contextmanager
+def history_lock():
+    directory = state_dir()
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # Lock a separate file because saving history replaces the JSON file.
+    with (directory / "history.lock").open("a+b") as stream:
+        stream.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(stream, fcntl.LOCK_EX)
+        yield
+
+
+def append_history(ip, data):
+    sample = {key: data[key] for key in ("workmode", "temp_max", "hashrate_ghs_mm", "fan_rpm")}
+    sample["ts"] = int(time.time())
+    with history_lock():
+        history = load("history.json")
+        history[ip] = (history.get(ip, []) + [sample])[-HISTORY_CAP:]
+        save("history.json", history)
+    return sample
+
+
 def lan(ip):
-    return any(ipaddress.ip_address(ip) in net for net in LAN)
+    if not isinstance(ip, str):
+        return False
+    try:
+        addr = ipaddress.IPv4Address(ip)
+    except ValueError:
+        return False
+    return str(addr) == ip and any(addr in net for net in LAN)
 
 
 def target(name):
@@ -251,7 +314,7 @@ def telemetry(ip):
     return {
         "workmode": dict(zip("012", MODES)).get(mode),
         "temp_max": number(mm.get("TMax")),
-        "itemp": None if mm.get("ITemp") == "-273" else number(mm.get("ITemp")),
+        "itemp": None if number(mm.get("ITemp")) == -273 else number(mm.get("ITemp")),
         "fan_rpm": number(mm.get("Fan1")),
         "fan_ratio": number(mm.get("FanR")),
         "led": mm.get("LED"),
@@ -261,14 +324,102 @@ def telemetry(ip):
     }
 
 
-def fetch_device_status(ip):
+def soft_power(ip, state):
+    try:
+        when = float(str(first(query(ip, "summary"), "STATUS").get("When")))
+    except (OSError, ValueError):
+        when = 0
+    base_ts = int(when) if math.isfinite(when) and when >= 1000000000 else int(time.time())
+    ts = base_ts + 5
+    plain = f"0,soft{state},1"
+    attempts = []
+    for param in (f"{plain}:{ts}", plain):
+        header = first(query(ip, "ascset", param), "STATUS")
+        status = header.get("STATUS")
+        attempts.append(dict(sent=param, status=status, code=header.get("Code"), msg=header.get("Msg")))
+        if status in {"S", "I"}:
+            time.sleep(8)
+            try:
+                post_telemetry = telemetry(ip)
+            except OSError:
+                post_telemetry = None
+            return dict(ok=True, supported=True, state=state, sent=param, attempts=attempts,
+                        reachable_after=post_telemetry is not None, post_telemetry=post_telemetry)
+    return dict(ok=False, supported=False, state=state, attempts=attempts,
+                error="Firmware rejected soft power over TCP 4028. Use the official App, physical power button, or mode eco.")
+
+
+def fetch_device_status(ip, slots=None):
     version = first(query(ip, "version"), "VERSION")
     summary = first(query(ip, "summary"), "SUMMARY")
-    slots = read_slots(ip)
+    slots = slots or read_slots(ip)
     return dict(telemetry(ip), product=version.get("PROD"), firmware=version.get("LVERSION"),
                 mhs_av=number(summary.get("MHS av")), accepted=number(summary.get("Accepted")),
+                uptime_s=number(summary.get("Elapsed")),
                 best_share=summary.get("Best Share"), backup_slot_mismatch=backup_mismatch(slots),
                 pools_summary=pool_summary(slots))
+
+
+def trend_chart(title, values, low, high):
+    marks = ""
+    if values:
+        points = [(36 + round(546 * i / max(1, len(values) - 1)),
+                   140 - round(112 * relative_value(value, low, high)))
+                  for i, value in enumerate(values)]
+        coordinates = " ".join(f"{x},{y}" for x, y in points)
+        marks = f'<polyline points="{coordinates}"/>'
+        if len(points) == 1:
+            x, y = points[0]
+            marks = f'<circle cx="{x}" cy="{y}" r="4"/>'
+    detail = f"Min {low:.6g} | Max {high:.6g}" if values else "No readings"
+    return (f'<section><h2>{title}</h2><p>{detail}</p>'
+            f'<svg viewBox="0 0 600 160" role="img" aria-label="{title}">'
+            '<path d="M36 28H582 M36 84H582 M36 140H582"/>'
+            f'{marks}</svg></section>')
+
+
+def relative_value(value, low, high):
+    if low == high:
+        return 0.5
+    if math.isinf(high - low):
+        return (value / 2 - low / 2) / (high / 2 - low / 2)
+    return (value - low) / (high - low)
+
+
+def trend(ip, limit, html):
+    with history_lock():
+        readings = load("history.json").get(ip, [])[-max(1, min(HISTORY_CAP, limit)):]
+    if not readings:
+        readings = [append_history(ip, fetch_device_status(ip))]
+    result = {"samples": len(readings)}
+    charts = []
+    for key, name, title in (("temp_max", "temp", "Chip temperature (C)"),
+                             ("hashrate_ghs_mm", "hashrate", "Hashrate (GH/s)"),
+                             ("fan_rpm", "fan_rpm", None)):
+        values = [number(sample.get(key)) for sample in readings]
+        values = [value for value in values if value is not None]
+        low, high = min(values, default=None), max(values, default=None)
+        result[name + "_min"], result[name + "_max"] = low, high
+        if title:
+            result[name + "_avg"] = mean(values) if values else None
+            result[name + "_sparkline"] = "".join(
+                SPARKLINE[int((len(SPARKLINE) - 1) * relative_value(value, low, high))] for value in values)
+            if html:
+                charts.append(trend_chart(title, values, low, high))
+    if html:
+        page = ('<!doctype html><html lang="en"><meta charset="utf-8">'
+                '<meta name="viewport" content="width=device-width, initial-scale=1">'
+                '<title>Nano 3S readings</title><style>'
+                'body{max-width:48rem;margin:2rem auto;padding:0 1rem;font:16px system-ui;color:#14243a;background:#f2f6fa}'
+                'section{background:white;border:1px solid #d7e1ec;border-radius:12px;margin:1rem 0;padding:1rem}'
+                'h2,p{margin:.25rem 0 .5rem}svg{display:block;width:100%;height:auto}'
+                'path{stroke:#d7e1ec}polyline{fill:none;stroke:#007c80;stroke-width:3;stroke-linejoin:round}'
+                'circle{fill:#007c80}</style><h1>Nano 3S readings</h1>'
+                '<p>Available readings, oldest to newest.</p>')
+        with history_lock():
+            save("trend_chart.html", page + "".join(charts) + "</html>", as_text=True)
+        result["html_path"] = str((state_dir() / "trend_chart.html").resolve())
+    return result
 
 
 def test_btc_address(address):
@@ -378,7 +529,10 @@ def discover(subnet):
 def change_state(ip, **updates):
     state = load("state.json")
     for key, value in updates.items():
-        state.setdefault(key, {})[ip] = value
+        if value is None:
+            state.get(key, {}).pop(ip, None)
+        else:
+            state.setdefault(key, {})[ip] = value
     save("state.json", state)
 
 
@@ -445,14 +599,92 @@ def init_pool(ip, args, slots, state):
 def set_fan(ip, speed):
     if not ack(query(ip, "ascset", f"0,fan-spd,{speed}")):
         raise ValueError("Device rejected fan setting.")
+    change_state(ip, manual_fan_pct=None if speed == -1 else speed)
 
 
-def assert_temperature(ip, force_unknown):
-    temp = telemetry(ip)["temp_max"]
+def assert_temperature(reading, force_unknown):
+    temp = reading["temp_max"]
     if temp is None and not (force_unknown or os.getenv("NANO3S_ALLOW_UNKNOWN_TEMP") == "1"):
         raise ValueError("Temperature is unknown. Use --force-unknown-temp to explicitly proceed.")
     if temp is not None and temp >= MAX_SAFE_TEMP:
         raise ValueError("Device is at or above 105 C. Let it cool first.")
+
+
+ACTIONS = ("preset quiet", "preset cool", "preset balanced", "mode eco", "mode standard",
+           "mode super", "led off", "led warm", "fan auto")
+
+
+def schedule(ip, args):
+    if (args.weekend_night is None) != (args.weekend_day is None):
+        raise ValueError("Provide both weekend night and weekend day.")
+    groups = [("", "*", "DAILY", args.night, args.day)]
+    if args.weekend_night is not None:
+        groups = [
+            ("weekdays-", "1-5", "WEEKLY /D MON,TUE,WED,THU,FRI", args.night, args.day),
+            ("weekend-", "0,6", "WEEKLY /D SAT,SUN", args.weekend_night, args.weekend_day),
+        ]
+    result = {"ok": True, "cron": [], "schtasks_create": [], "schtasks_delete": []}
+    for prefix, days, frequency, night, day in groups:
+        if night == day:
+            raise ValueError("Night and day must differ.")
+        for label, clock, action in (("night", night, args.night_action), ("day", day, args.day_action)):
+            if not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", clock) or action not in ACTIONS:
+                raise ValueError("Use HH:MM and a supported action.")
+            hour, minute = map(int, clock.split(":"))
+            name = f"Nano3S-{ip}-{prefix}{label}"
+            task = (r"powershell.exe -NoProfile -Command & (Join-Path $HOME '.nano3s_poc\nano3s_ctl.ps1') "
+                    f"{action} -Target {ip}")
+            result["cron"].append(f'{minute} {hour} * * {days} python3 "$HOME/.nano3s_poc/nano3s_ctl.py" {action} {ip}')
+            result["schtasks_create"].append(f'schtasks /Create /SC {frequency} /ST {clock} /TN {name} /TR "{task}"')
+            result["schtasks_delete"].append(f"schtasks /Delete /TN {name}")
+    return result
+
+
+def doctor(ip):
+    slots = read_slots(ip)
+    data = fetch_device_status(ip, slots)
+    base = load("state.json").get("baseline", {}).get(ip, {})
+    temp, rate = data["temp_max"], data["hashrate_ghs_mm"]
+    warnings = []
+
+    def warn(code, message, severity="warning"):
+        warnings.append(dict(code=code, severity=severity, message=message))
+
+    if temp is None:
+        warn("TEMP_UNKNOWN", "Check temperature sensor.")
+    elif temp >= MAX_SAFE_TEMP:
+        warn("TEMP_CRITICAL", "Let the device cool immediately.", "critical")
+    elif temp >= 98:
+        warn("TEMP_HIGH", "Check ventilation.")
+    if data["workmode"] and base.get("workmode") == data["workmode"]:
+        old_temp, old_rate = number(base.get("temp_max")), number(base.get("hashrate_ghs_mm"))
+        if not base.get("cold_start_baseline") and temp is not None and old_temp is not None and temp - old_temp >= 8:
+            warn("TEMP_DRIFT_UP", "Clean the dust filter and check airflow.")
+        if rate is not None and (old_rate or 0) > 0 and rate <= old_rate * 0.88:
+            warn("HASHRATE_DROP", "Check the dust filter, power supply and pool.")
+    state = overall_pool_state(slots)
+    if state == "UNCONFIGURED":
+        warn("POOL_UNCONFIGURED", "Configure a pool.")
+    elif state == "CONFIGURED_NOT_ALIVE":
+        warn("POOL_NOT_ALIVE", "Check pool connectivity.")
+    if data["backup_slot_mismatch"]:
+        warn("POOL_BACKUP_MISMATCH", "Review backup slots.")
+    if data["fan_rpm"] == 0 and ((rate or 0) > 0 or (data["workmode"] and not data["softoff"])):
+        warn("FAN_ZERO_RPM", "Check fan immediately.", "critical")
+    append_history(ip, data)
+    return dict(data, ip=ip, ok=True, healthy=not warnings, warnings=warnings)
+
+
+def inspect_all():
+    devices = []
+    for name in load("devices.json"):
+        ip = None
+        try:
+            ip = target(name)
+            devices.append(doctor(ip))
+        except (ValueError, OSError):
+            devices.append(dict(ip=ip, ok=False, healthy=False, warnings=[], error="Inspection failed."))
+    return dict(ok=True, all_healthy=all(d["healthy"] for d in devices), devices=devices)
 
 
 def run(args):
@@ -462,20 +694,35 @@ def run(args):
     if command == "list":
         return load("devices.json")
     if command == "add":
-        if not lan(args.ip):
+        if not args.alias or not lan(args.ip):
             raise ValueError("Target must be an RFC1918 IPv4 address.")
         devices = load("devices.json")
         devices[args.alias] = {"ip": args.ip}
         save("devices.json", devices)
         return {"ip": args.ip}
-    if command == "power":
-        return {"ok": False, "supported": False,
-                "error": "Stock firmware has no remote soft power over TCP 4028. Use the official App or physical power button, or use mode eco for quieter operation."}
+    if command == "power" and args.state == "off" and not args.confirm:
+        raise ValueError("Soft power off requires --confirm.")
+    if command == "doctor" and args.all:
+        return inspect_all()
     ip = target(args.target)
+    if command == "power":
+        return soft_power(ip, args.state)
+    if command == "doctor":
+        return doctor(ip)
+    if command == "trend":
+        return trend(ip, args.limit, args.html)
+    if command == "schedule":
+        return schedule(ip, args)
+    if command == "preset":
+        return preset(ip, args.scene, args.force_unknown_temp)
     if command == "status":
         result = fetch_device_status(ip)
         if args.save_baseline:
+            uptime = result.get("uptime_s")
+            if uptime is not None and uptime < 600:
+                result["cold_start_baseline"] = True
             change_state(ip, baseline=result)
+        append_history(ip, result)
         return result
     if command in {"check-pool", "init-pool"}:
         slots = read_slots(ip)
@@ -498,10 +745,9 @@ def run(args):
         if raw in {"estats", "stats", "devs"}:
             return telemetry(ip)
         record = dict(first(query(ip, raw), raw.upper()))
-        if raw == "version":
-            for key, value in record.items():
-                if key.upper() in {"DNA", "MAC"} and value is not None and value != "":
-                    record[key] = "***"
+        for key, value in record.items():
+            if key.upper() in {"DNA", "MAC", "URL", "USER"} and value:
+                record[key] = "***"
         return record
     if command == "reboot":
         if not args.confirm:
@@ -510,26 +756,62 @@ def run(args):
         reboot(ip)
         return {"ok": True}
     if command == "led":
-        value = LED.get(args.preset, args.raw_args)
-        if not value or not re.fullmatch(r"[0-9A-Za-z_\-]+", value):
-            raise ValueError("Use only letters, digits, underscores and hyphens for raw LED values.")
-        reply = query(ip, "ascset", f"0,ledset,{value}")
-        if re.search(r"not in \((day|dark)\)mode now", str(first(reply, "STATUS").get("Msg", "")), re.I):
-            raise ValueError("Adjust the light once in the official Avalon Family App to unlock remote LED control.")
-        if not ack(reply, "I", 118):
-            raise ValueError("Device rejected LED setting.")
-        return {"ok": True}
+        return light(ip, args.preset, args.raw_args)
     if command == "mode":
-        mode = MODE_IDS[args.level]
-        if mode != 0:
-            assert_temperature(ip, args.force_unknown_temp)
-        if not ack(query(ip, "ascset", f"0,workmode,set,{mode}")):
-            raise ValueError("Device rejected workmode.")
-        result = {"ok": True, "workmode": MODES[mode]}
-        if mode == 2:
-            result["note"] = "Super reaches about 100 C and takes about 100 seconds to stabilize."
-        return result
-    raw_value = args.value.strip().lower()
+        return switch_mode(ip, args.level, args.force_unknown_temp)
+    return fan(ip, args.value, args.force_unknown_temp)
+
+
+def preset(ip, scene, force):
+    if scene == "cool":
+        assert_temperature(telemetry(ip), force)
+        fan(ip, "70", force)
+    mode_result = switch_mode(ip, "eco" if scene == "quiet" else "standard", force)
+    result = {"ok": True}
+    notes = mode_result.get("notes", [])
+    if scene != "cool":
+        fan(ip, "auto", force)
+        result.update(light(ip, "off" if scene == "quiet" else "warm", optional=True))
+        notes.extend(result.get("notes", []))
+    if notes:
+        result["notes"] = notes
+    return dict(result, **telemetry(ip))
+
+
+def light(ip, name, raw=None, optional=False):
+    value = LED.get(name, raw)
+    if not value or not re.fullmatch(r"[0-9A-Za-z_\-]+", value):
+        raise ValueError("Use only letters, digits, underscores and hyphens for raw LED values.")
+    reply = query(ip, "ascset", f"0,ledset,{value}")
+    if re.search(r"not in \((?:day|dark|day\|dark)\)mode now", str(first(reply, "STATUS").get("Msg", "")), re.I):
+        note = "Adjust light once in the official Avalon Family App to unlock remote LED control."
+        if optional:
+            return {"led_skipped": True, "led_note": note}
+        raise ValueError(note)
+    if not ack(reply, "I", 118):
+        raise ValueError("Device rejected LED setting.")
+    return {"ok": True, "notes": ["灯光状态可能有 8–12 秒延迟生效，建议稍等约 10 秒后再回读"]}
+
+
+def switch_mode(ip, level, force):
+    mode = MODE_IDS[level]
+    if mode == 2 and load("state.json").get("manual_fan_pct", {}).get(ip, 100) < 50:
+        raise ValueError("Manual fan is currently set below 50%. Run fan auto or fan 50-100 before switching to Super.")
+    if mode != 0:
+        before = telemetry(ip)
+        assert_temperature(before, force)
+    if not ack(query(ip, "ascset", f"0,workmode,set,{mode}")):
+        raise ValueError("Device rejected workmode.")
+    result = {"ok": True, "workmode": MODES[mode]}
+    if mode == 1 and before["workmode"] == "super" and (before["temp_max"] or 0) >= 88:
+        result["notes"] = ["高温退档建议先手动 fan 60 降温 1–2 分钟再恢复自动风扇"]
+    if mode == 2:
+        result["note"] = "Super reaches about 100 C and takes about 100 seconds to stabilize."
+    return result
+
+
+def fan(ip, value, force):
+    raw_value = value.strip().lower()
     if raw_value == "auto":
         speed = -1
     elif re.fullmatch(r"[0-9]+", raw_value) and 15 <= int(raw_value) <= 100:
@@ -538,10 +820,13 @@ def run(args):
         raise ValueError("Use auto or a fan percentage from 15 to 100.")
     result = {"ok": True}
     if 15 <= speed < 50:
-        assert_temperature(ip, args.force_unknown_temp)
+        reading = telemetry(ip)
+        if reading["workmode"] == "super":
+            raise ValueError("Manual fan below 50% is blocked in Super mode to protect the chip. Switch to eco/standard or use auto/50-100.")
+        assert_temperature(reading, force)
     if speed == -1:
         before = telemetry(ip)
-        temp = before["temp_max"]
+        temp = before["temp_max"] if before["workmode"] in ("eco", "standard") else None
         rpm = number(before["fan_rpm"])
         result["fan_rpm_before"] = rpm
         if temp is not None and temp < 85.0 and (rpm is None or rpm > 900):
@@ -568,15 +853,27 @@ def build_parser():
         ("status", None, None), ("check-pool", None, None), ("init-pool", None, None),
         ("mode", "level", MODE_IDS), ("led", "preset", (*LED, "raw")),
         ("fan", "value", None), ("reboot", None, None), ("power", "state", ("on", "off")),
-        ("raw", "cmd", None),
+        ("raw", "cmd", None), ("preset", "scene", ("quiet", "cool", "balanced")),
+        ("schedule", None, None), ("doctor", None, None), ("trend", None, None),
     ):
         command = commands.add_parser(name)
         if position:
             command.add_argument(position, choices=choices)
         command.add_argument("target", nargs="?")
-        if name in {"init-pool", "reboot"}:
+        if name in {"init-pool", "reboot", "power"}:
             command.add_argument("--confirm", action="store_true")
-        if name in {"mode", "fan"}:
+        if name == "doctor":
+            command.add_argument("--all", action="store_true")
+        if name == "trend":
+            command.add_argument("--limit", type=int, default=24)
+            command.add_argument("--html", action="store_true")
+        if name == "schedule":
+            command.add_argument("--weekend-night")
+            command.add_argument("--weekend-day")
+            for label, default in (("night", "preset quiet"), ("day", "preset balanced")):
+                command.add_argument("--" + label, required=True)
+                command.add_argument("--" + label + "-action", default=default)
+        if name in {"mode", "fan", "preset"}:
             command.add_argument("--force-unknown-temp", action="store_true")
         if name == "status":
             command.add_argument("--save-baseline", action="store_true")
@@ -616,11 +913,19 @@ param(
     [string]$Target, [string]$Subnet, [string]$Url, [string]$User,
     [string]$Password = "x", [string]$AdminUser = "admin", [string]$RawArgs,
     [switch]$SaveBaseline, [switch]$ConfirmAction, [switch]$ForceUnknownTemp,
-    [switch]$FixBackupSlots
+    [switch]$FixBackupSlots, [switch]$All,
+    [int]$Limit = 24, [switch]$Html,
+    [string]$Night, [string]$Day,
+    [string]$WeekendNight, [string]$WeekendDay,
+    [string]$NightAction = "preset quiet", [string]$DayAction = "preset balanced"
 )
 $ErrorActionPreference = "Stop"
+$HasWeekendNight = $PSBoundParameters.ContainsKey("WeekendNight")
+$HasWeekendDay = $PSBoundParameters.ContainsKey("WeekendDay")
 $Root = if ($env:NANO3S_HOME) { $env:NANO3S_HOME } else { Join-Path $HOME ".nano3s_poc" }
-$MaxSafeTemp = 105
+$MaxSafeTemp = 105.0
+$HistoryCap = 200
+$Sparkline = "_.-:=+*#"
 $Modes = @("eco", "standard", "super")
 $ModeIds = @{ eco=0; low=0; standard=1; mid=1; super=2; high=2 }
 $LedPresets = @{
@@ -647,21 +952,62 @@ function Read-Local([string]$Name) {
     return @{}
 }
 
-function Save-Local([string]$Name, $Value) {
+function Save-Local([string]$Name, $Value, [switch]$AsText) {
     [void][IO.Directory]::CreateDirectory($Root)
     $path = Join-Path $Root $Name
     $temp = "$path.$([guid]::NewGuid()).tmp"
     try {
-        [IO.File]::WriteAllText($temp, ($Value | ConvertTo-Json -Depth 12), [Text.UTF8Encoding]::new($false))
-        if ([IO.File]::Exists($path)) { [IO.File]::Replace($temp, $path, $null) }
+        $content = if ($AsText) { $Value } else { $Value | ConvertTo-Json -Depth 12 }
+        [IO.File]::WriteAllText($temp, $content, [Text.UTF8Encoding]::new($false))
+        if ([IO.File]::Exists($path)) { [IO.File]::Replace($temp, $path, [System.Management.Automation.Language.NullString]::Value) }
         else { [IO.File]::Move($temp, $path) }
     } finally { [IO.File]::Delete($temp) }
+}
+
+function Use-HistoryLock([scriptblock]$Action) {
+    [void][IO.Directory]::CreateDirectory($Root)
+    # Lock a separate file because saving history replaces the JSON file.
+    $path = Join-Path $Root "history.lock"
+    $windows = $env:OS -eq "Windows_NT"
+    # Match Python's byte-range lock on Windows and flock on Unix.
+    $share = if ($windows) { [IO.FileShare]::ReadWrite } else { [IO.FileShare]::None }
+    $stream = $null
+    try {
+        for ($attempt = 0; ; $attempt++) {
+            try {
+                $stream = [IO.File]::Open($path, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, $share)
+                if ($windows) { $stream.Lock(0, 1) }
+                break
+            } catch [IO.IOException] {
+                if ($null -ne $stream) { $stream.Dispose(); $stream = $null }
+                if ($attempt -ge 100) { throw }
+                Start-Sleep -Milliseconds 50
+            }
+        }
+        & $Action
+    } finally { if ($null -ne $stream) { $stream.Dispose() } }
+}
+
+function Add-History([string]$IP, $Data) {
+    $sample = @{
+        ts=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); workmode=$Data.workmode
+        temp_max=$Data.temp_max; hashrate_ghs_mm=$Data.hashrate_ghs_mm; fan_rpm=$Data.fan_rpm
+    }
+    Use-HistoryLock {
+        $history = Read-Local "history.json"
+        $previous = if ($history.ContainsKey($IP)) { $history[$IP] }
+        $samples = @(if ($null -ne $previous) { $previous }; $sample)
+        $history[$IP] = @($samples | Select-Object -Last $HistoryCap)
+        Save-Local "history.json" $history
+    }
+    return $sample
 }
 
 function Set-State([string]$Key, [string]$IP, $Value) {
     $state = Read-Local "state.json"
     if (-not $state.ContainsKey($Key)) { $state[$Key] = @{} }
-    $state[$Key][$IP] = $Value
+    if ($null -eq $Value) { $state[$Key].Remove($IP) }
+    else { $state[$Key][$IP] = $Value }
     Save-Local "state.json" $state
 }
 
@@ -820,9 +1166,49 @@ function Get-Telemetry([string]$IP) {
     }
     return @{
         workmode=$(if ($mm.WORKMODE -match '\A[0-2]\z') { $Modes[[int]$mm.WORKMODE] })
-        temp_max=(Get-Number $mm.TMax); itemp=$(if ($mm.ITemp -ne "-273") { Get-Number $mm.ITemp })
+        temp_max=(Get-Number $mm.TMax); itemp=$(if ((Get-Number $mm.ITemp) -ne -273) { Get-Number $mm.ITemp })
         fan_rpm=(Get-Number $mm.Fan1); fan_ratio=(Get-Number $mm.FanR); led=$mm.LED
         led_user=$mm.LEDUser; softoff=(Get-Number $mm.SoftOFF); hashrate_ghs_mm=(Get-Number $mm.GHSmm)
+    }
+}
+
+function Invoke-SoftPower([string]$IP, [string]$State) {
+    $baseTs = $null
+    try {
+        $header = (Invoke-Query $IP "summary").STATUS | Select-Object -First 1
+        $when = 0.0
+        if ([double]::TryParse([string]$header.When, [Globalization.NumberStyles]::Float,
+                [Globalization.CultureInfo]::InvariantCulture, [ref]$when) -and
+                $when -ge 1000000000 -and ![double]::IsInfinity($when)) {
+            $baseTs = [long][Math]::Truncate($when)
+        }
+    } catch {
+        $baseTs = $null
+    }
+    if ($null -eq $baseTs) { $baseTs = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
+    $ts = $baseTs + 5
+    $plain = "0,soft${State},1"
+    $attempts = @()
+    foreach ($parameter in ("${plain}:$ts", $plain)) {
+        $header = (Invoke-Query $IP "ascset" $parameter).STATUS | Select-Object -First 1
+        $status = $header.STATUS
+        $attempts += @{sent=$parameter; status=$status; code=$header.Code; msg=$header.Msg}
+        if ($status -cin @("S", "I")) {
+            Start-Sleep -Seconds 8
+            try {
+                $postTelemetry = Get-Telemetry $IP
+            } catch {
+                $postTelemetry = $null
+            }
+            return @{
+                ok=$true; supported=$true; state=$State; sent=$parameter; attempts=$attempts
+                reachable_after=($null -ne $postTelemetry); post_telemetry=$postTelemetry
+            }
+        }
+    }
+    return @{
+        ok=$false; supported=$false; state=$State; attempts=$attempts
+        error="Firmware rejected soft power over TCP 4028. Use the official App, physical power button, or mode eco."
     }
 }
 
@@ -1021,13 +1407,288 @@ function Initialize-Pool([string]$IP, $Slots, [string]$PoolState) {
     }
 }
 
-function Assert-Temperature([string]$IP) {
-    $reading = Get-Telemetry $IP
+function Assert-Temperature($reading) {
     if ($null -eq $reading.temp_max -and !$ForceUnknownTemp -and $env:NANO3S_ALLOW_UNKNOWN_TEMP -ne "1") {
         throw "Temperature is unknown. Use -ForceUnknownTemp to explicitly proceed."
     }
     if ($null -ne $reading.temp_max -and $reading.temp_max -ge $MaxSafeTemp) {
         throw "Device is at or above 105 C. Let it cool first."
+    }
+}
+
+function Get-Status($ip, $slots) {
+    $version = (Invoke-Query $ip "version").VERSION | Select-Object -First 1
+    $summary = (Invoke-Query $ip "summary").SUMMARY | Select-Object -First 1
+    $result = Get-Telemetry $ip
+    $result.product = $version.PROD
+    $result.firmware = $version.LVERSION
+    $result.mhs_av = Get-Number $summary.'MHS av'
+    $result.uptime_s = Get-Number $summary.Elapsed
+    $result.accepted = Get-Number $summary.Accepted
+    $result.best_share = $summary.'Best Share'
+    $result.backup_slot_mismatch = Test-BackupMismatch $slots
+    $result.pools_summary = @(Get-PoolSummary $slots)
+    return $result
+}
+
+function Get-RelativeValue([double]$Value, [double]$Low, [double]$High) {
+    if ($Low -eq $High) { return 0.5 }
+    if ([double]::IsInfinity($High - $Low)) {
+        return ($Value / 2 - $Low / 2) / ($High / 2 - $Low / 2)
+    }
+    return ($Value - $Low) / ($High - $Low)
+}
+
+function New-TrendChart([string]$Title, [double[]]$Values, $Low, $High) {
+    $marks = ""
+    $detail = "No readings"
+    if ($Values.Count -gt 0) {
+        $culture = [Globalization.CultureInfo]::InvariantCulture
+        $detail = "Min $($Low.ToString('G6', $culture)) | Max $($High.ToString('G6', $culture))"
+        $points = for ($i = 0; $i -lt $Values.Count; $i++) {
+            $x = 36 + [math]::Round(546 * $i / [math]::Max(1, $Values.Count - 1))
+            $y = 140 - [math]::Round(112 * (Get-RelativeValue $Values[$i] $Low $High))
+            "$x,$y"
+        }
+        $marks = '<polyline points="{0}"/>' -f ($points -join ' ')
+        if ($Values.Count -eq 1) {
+            $x, $y = $points -split ','
+            $marks = '<circle cx="{0}" cy="{1}" r="4"/>' -f $x, $y
+        }
+    }
+    return ('<section><h2>{0}</h2><p>{1}</p><svg viewBox="0 0 600 160" role="img" aria-label="{0}">' +
+        '<path d="M36 28H582 M36 84H582 M36 140H582"/>{2}</svg></section>') -f $Title, $detail, $marks
+}
+
+function Get-Trend([string]$IP) {
+    $count = [math]::Max(1, [math]::Min($HistoryCap, $Limit))
+    $readings = @(Use-HistoryLock {
+        $history = Read-Local "history.json"
+        if ($history.ContainsKey($IP)) { $history[$IP] | Select-Object -Last $count }
+    })
+    if (!$readings.Count) {
+        $readings = @(Add-History $IP (Get-Status $IP @(Get-Slots $IP)))
+    }
+    $result = @{samples=$readings.Count}
+    $charts = @()
+    foreach ($metric in @(
+        @{key="temp_max"; name="temp"; title="Chip temperature (C)"}
+        @{key="hashrate_ghs_mm"; name="hashrate"; title="Hashrate (GH/s)"}
+        @{key="fan_rpm"; name="fan_rpm"}
+    )) {
+        $key = $metric.key
+        $name = $metric.name
+        $values = @(foreach ($reading in $readings) { Get-Number $reading.$key })
+        # Explicit null returns can enter the pipeline. Keep zeros as valid readings.
+        $values = @($values | Where-Object { $null -ne $_ })
+        $stats = if ($values.Count) { $values | Measure-Object -Minimum -Maximum -Average }
+        $result["${name}_min"] = $stats.Minimum
+        $result["${name}_max"] = $stats.Maximum
+        if ($metric.title) {
+            $result["${name}_avg"] = $stats.Average
+            $result["${name}_sparkline"] = -join @(foreach ($value in $values) {
+                $fraction = Get-RelativeValue $value $stats.Minimum $stats.Maximum
+                $Sparkline[[int][math]::Floor(($Sparkline.Length - 1) * $fraction)]
+            })
+            if ($Html) { $charts += New-TrendChart $metric.title $values $stats.Minimum $stats.Maximum }
+        }
+    }
+    if ($Html) {
+        $page = @'
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nano 3S readings</title><style>
+body{max-width:48rem;margin:2rem auto;padding:0 1rem;font:16px system-ui;color:#14243a;background:#f2f6fa}
+section{background:white;border:1px solid #d7e1ec;border-radius:12px;margin:1rem 0;padding:1rem}
+h2,p{margin:.25rem 0 .5rem}svg{display:block;width:100%;height:auto}
+path{stroke:#d7e1ec}polyline{fill:none;stroke:#007c80;stroke-width:3;stroke-linejoin:round}
+circle{fill:#007c80}</style><h1>Nano 3S readings</h1>
+<p>Available readings, oldest to newest.</p>
+'@
+        Use-HistoryLock { Save-Local "trend_chart.html" ($page + ($charts -join '') + '</html>') -AsText }
+        $result.html_path = [IO.Path]::GetFullPath((Join-Path $Root "trend_chart.html"))
+    }
+    return $result
+}
+
+function Get-Diagnosis($ip) {
+    $slots = @(Get-Slots $ip)
+    $data = Get-Status $ip $slots
+    $base = Get-State "baseline" $ip
+    $temp = $data.temp_max
+    $rate = $data.hashrate_ghs_mm
+    function New-Warning($code, $message, $severity="warning") {
+        return @{code=$code; message=$message; severity=$severity}
+    }
+    $warnings = @(
+        if ($null -eq $temp) { New-Warning TEMP_UNKNOWN "Check temperature sensor." }
+        elseif ($temp -ge $MaxSafeTemp) { New-Warning TEMP_CRITICAL "Let the device cool immediately." critical }
+        elseif ($temp -ge 98) { New-Warning TEMP_HIGH "Check ventilation." }
+        if ($data.workmode -and $base.workmode -eq $data.workmode) {
+            $oldTemp = Get-Number $base.temp_max
+            $oldRate = Get-Number $base.hashrate_ghs_mm
+            if (!$base.cold_start_baseline -and $null -ne $temp -and $null -ne $oldTemp -and ($temp - $oldTemp) -ge 8) {
+                New-Warning TEMP_DRIFT_UP "Clean the dust filter and check airflow."
+            }
+            if ($null -ne $rate -and $oldRate -gt 0 -and $rate -le ($oldRate * 0.88)) {
+                New-Warning HASHRATE_DROP "Check the dust filter, power supply and pool."
+            }
+        }
+        switch (Get-OverallPoolState $slots) {
+            "UNCONFIGURED" { New-Warning POOL_UNCONFIGURED "Configure a pool." }
+            "CONFIGURED_NOT_ALIVE" { New-Warning POOL_NOT_ALIVE "Check pool connectivity." }
+        }
+        if ($data.backup_slot_mismatch) { New-Warning POOL_BACKUP_MISMATCH "Review backup slots." }
+        if ($data.fan_rpm -eq 0 -and ($rate -gt 0 -or ($data.workmode -and !$data.softoff))) {
+            New-Warning FAN_ZERO_RPM "Check fan immediately." critical
+        }
+    )
+    [void](Add-History $ip $data)
+    return $data + @{ip=$ip; ok=$true; healthy=($warnings.Count -eq 0); warnings=$warnings}
+}
+
+function Get-Inspections {
+    $items = @(foreach ($aliasName in (Read-Local "devices.json").Keys) {
+        $ip = $null
+        try {
+            $ip = Get-Target $aliasName
+            Get-Diagnosis $ip
+        } catch {
+            @{ip=$ip; ok=$false; healthy=$false; warnings=@(); error="Inspection failed."}
+        }
+    })
+    return @{ok=$true; all_healthy=($false -notin $items.healthy); devices=$items}
+}
+
+function Get-Schedule($ip) {
+    $actions = @("preset quiet", "preset cool", "preset balanced", "mode eco", "mode standard",
+                 "mode super", "led off", "led warm", "fan auto")
+    if ($HasWeekendNight -ne $HasWeekendDay) { throw "Provide both weekend night and weekend day." }
+    $groups = @(@{prefix=""; days="*"; frequency="DAILY"; night=$Night; day=$Day})
+    if ($HasWeekendNight) {
+        $groups = @(
+            @{prefix="weekdays-"; days="1-5"; frequency="WEEKLY /D MON,TUE,WED,THU,FRI"; night=$Night; day=$Day}
+            @{prefix="weekend-"; days="0,6"; frequency="WEEKLY /D SAT,SUN"; night=$WeekendNight; day=$WeekendDay}
+        )
+    }
+    $result = @{ok=$true; cron=@(); schtasks_create=@(); schtasks_delete=@()}
+    foreach ($group in $groups) {
+        if ($group.night -eq $group.day) { throw "Night and day must differ." }
+        foreach ($label in "night", "day") {
+            $clock = $group[$label]
+            $action = if ($label -eq "night") { $NightAction } else { $DayAction }
+            if ($clock -cnotmatch '\A(?:[01][0-9]|2[0-3]):[0-5][0-9]\z' -or
+                [Array]::IndexOf($actions, $action) -lt 0) { throw "Use HH:MM and a supported action." }
+            $hour, $minute = [int[]]($clock.Split(':'))
+            $name = "Nano3S-$ip-$($group.prefix)$label"
+            $task = "powershell.exe -NoProfile -Command & (Join-Path `$HOME '.nano3s_poc\nano3s_ctl.ps1') $action -Target $ip"
+            $result.cron += "$minute $hour * * $($group.days) python3 `"`$HOME/.nano3s_poc/nano3s_ctl.py`" $action $ip"
+            $result.schtasks_create += "schtasks /Create /SC $($group.frequency) /ST $clock /TN $name /TR `"$task`""
+            $result.schtasks_delete += "schtasks /Delete /TN $name"
+        }
+    }
+    return $result
+}
+
+function Set-FanSpeed($ip, $speed) {
+    if (!(Test-Ack (Invoke-Query $ip "ascset" "0,fan-spd,$speed"))) { throw "Device rejected fan setting." }
+    if ($speed -eq -1) { Set-State "manual_fan_pct" $ip $null }
+    else { Set-State "manual_fan_pct" $ip $speed }
+}
+
+function Invoke-Preset($ip, $scene) {
+    if ($scene -notin @("quiet", "balanced", "cool")) { throw "Use quiet, balanced or cool." }
+    if ($scene -eq "cool") {
+        Assert-Temperature (Get-Telemetry $ip)
+        $null = Invoke-Setting $ip fan 70
+    }
+    $level = if ($scene -eq "quiet") { "eco" } else { "standard" }
+    $modeResult = Invoke-Setting $ip mode $level
+    $result = @{ok=$true}
+    if ($scene -ne "cool") {
+        $null = Invoke-Setting $ip fan auto
+        $light = if ($scene -eq "quiet") { "off" } else { "warm" }
+        $result = Invoke-Setting $ip led $light $true
+    }
+    if ($modeResult.notes) {
+        $result.notes = @($modeResult.notes) + @($result.notes | Where-Object { $_ })
+    }
+    return $result + (Get-Telemetry $ip)
+}
+
+function Invoke-Setting($ip, $kind, [string]$Arg1, $optional=$false) {
+    switch ($kind) {
+        "mode" {
+            if (!$ModeIds.ContainsKey($Arg1)) { throw "Use eco, standard or super." }
+            $mode = $ModeIds[$Arg1]
+            if ($mode -eq 2) {
+                $manual = Get-State "manual_fan_pct" $ip
+                if ($null -ne $manual -and $manual -lt 50) { throw "Manual fan is currently set below 50%. Run fan auto or fan 50-100 before switching to Super." }
+            }
+            $before = $null
+            if ($mode -ne 0) {
+                $before = Get-Telemetry $ip
+                Assert-Temperature $before
+            }
+            if (!(Test-Ack (Invoke-Query $ip "ascset" "0,workmode,set,$mode"))) { throw "Device rejected workmode." }
+            $result = @{ok=$true; workmode=$Modes[$mode]}
+            if ($mode -eq 1 -and $before.workmode -eq "super" -and $before.temp_max -ge 88) {
+                $result.notes = @("高温退档建议先手动 fan 60 降温 1–2 分钟再恢复自动风扇")
+            }
+            if ($mode -eq 2) { $result.note = "Super reaches about 100 C and takes about 100 seconds to stabilize." }
+            return $result
+        }
+        "led" {
+            $value = if ($Arg1 -eq "raw") { $RawArgs } else { $LedPresets[$Arg1] }
+            if ($value -cnotmatch '\A[0-9A-Za-z_\-]+\z') {
+                throw "Use a listed LED preset or raw letters, digits, underscores and hyphens."
+            }
+            $reply = Invoke-Query $ip "ascset" "0,ledset,$value"
+            $header = $reply.STATUS | Select-Object -First 1
+            if ($header.Msg -match 'not in \((?:day|dark|day\|dark)\)mode now') {
+                $note = "Adjust light once in the official Avalon Family App to unlock remote LED control."
+                if ($optional) { return @{ok=$true; led_skipped=$true; led_note=$note} }
+                throw $note
+            }
+            if (!(Test-Ack $reply "I" 118)) { throw "Device rejected LED setting." }
+            return @{ok=$true; notes=@("灯光状态可能有 8–12 秒延迟生效，建议稍等约 10 秒后再回读")}
+        }
+        "fan" {
+            $result = @{ok=$true}
+            $Arg1 = $Arg1.Trim()
+            if ($Arg1 -eq "auto") {
+                $before = Get-Telemetry $ip
+                $temp = if ($before.workmode -in @("eco", "standard")) { $before.temp_max }
+                $rpm = Get-Number $before.fan_rpm
+                $result.fan_rpm_before = $rpm
+                if ($null -ne $temp -and $temp -lt 85.0 -and ($null -eq $rpm -or $rpm -gt 900)) {
+                    Set-FanSpeed $ip 15
+                    Start-Sleep -Seconds 10
+                } elseif ($null -ne $temp -and $temp -lt $MaxSafeTemp -and $null -ne $rpm -and $rpm -gt 1800) {
+                    Set-FanSpeed $ip 40
+                    Start-Sleep -Seconds 6
+                }
+                $speed = -1
+                $delay = 6
+            } else {
+                $speed = 0
+                if ($Arg1 -notmatch '\A[0-9]+\z' -or !([int]::TryParse($Arg1, [ref]$speed)) -or $speed -lt 15 -or $speed -gt 100) {
+                    throw "Use auto or a fan percentage from 15 to 100."
+                }
+                if ($speed -lt 50) {
+                    $reading = Get-Telemetry $ip
+                    if ($reading.workmode -eq "super") { throw "Manual fan below 50% is blocked in Super mode to protect the chip. Switch to eco/standard or use auto/50-100." }
+                    Assert-Temperature $reading
+                }
+                $delay = 15
+            }
+            Set-FanSpeed $ip $speed
+            Start-Sleep -Seconds $delay
+            $reading = Get-Telemetry $ip
+            $result.fan_rpm = $reading.fan_rpm
+            $result.fan_ratio = $reading.fan_ratio
+            return $result
+        }
     }
 }
 
@@ -1042,28 +1703,30 @@ function Invoke-Control {
             Save-Local "devices.json" $devices
             return @{ip=$Arg2}
         }
-        "power" {
-            return @{ok=$false; supported=$false; error="Stock firmware has no remote soft power over TCP 4028. Use the official App or physical power button, or use mode eco for quieter operation."}
-        }
     }
-    $name = if ($Target) { $Target } elseif ($Command -in @("mode", "fan", "led", "raw")) { $Arg2 } else { $Arg1 }
+    if ($Command -eq "power" -and $Arg1 -eq "off" -and !$ConfirmAction) {
+        throw "Soft power off requires -ConfirmAction."
+    }
+    if ($Command -eq "doctor" -and $All) { return Get-Inspections }
+    $name = if ($Target) { $Target } elseif ($Command -in @("mode", "fan", "led", "raw", "preset", "power")) { $Arg2 } else { $Arg1 }
     $ip = Get-Target $name
     switch ($Command) {
+        "power" {
+            if ($Arg1 -notin @("on", "off")) { throw "Power state must be on or off." }
+            return Invoke-SoftPower $ip ($Arg1.ToLowerInvariant())
+        }
         "status" {
-            $version = (Invoke-Query $ip "version").VERSION | Select-Object -First 1
-            $summary = (Invoke-Query $ip "summary").SUMMARY | Select-Object -First 1
-            $slots = @(Get-Slots $ip)
-            $result = Get-Telemetry $ip
-            $result.product = $version.PROD
-            $result.firmware = $version.LVERSION
-            $result.mhs_av = Get-Number $summary.'MHS av'
-            $result.accepted = Get-Number $summary.Accepted
-            $result.best_share = $summary.'Best Share'
-            $result.backup_slot_mismatch = Test-BackupMismatch $slots
-            $result.pools_summary = @(Get-PoolSummary $slots)
-            if ($SaveBaseline) { Set-State "baseline" $ip $result }
+            $result = Get-Status $ip @(Get-Slots $ip)
+            if ($SaveBaseline) {
+                if ($null -ne $result.uptime_s -and $result.uptime_s -lt 600) {
+                    $result.cold_start_baseline = $true
+                }
+                Set-State "baseline" $ip $result
+            }
+            [void](Add-History $ip $result)
             return $result
         }
+        "trend" { return Get-Trend $ip }
         { $_ -in @("check-pool", "init-pool") } {
             $slots = @(Get-Slots $ip)
             $poolState = Get-OverallPoolState $slots
@@ -1076,60 +1739,10 @@ function Invoke-Control {
                 backup_slot_mismatch=(Test-BackupMismatch $slots); pools_summary=@(Get-PoolSummary $slots)
             }
         }
-        "mode" {
-            if (!$ModeIds.ContainsKey($Arg1)) { throw "Use eco, standard or super." }
-            $mode = $ModeIds[$Arg1]
-            if ($mode -ne 0) { Assert-Temperature $ip }
-            if (!(Test-Ack (Invoke-Query $ip "ascset" "0,workmode,set,$mode"))) { throw "Device rejected workmode." }
-            $result = @{ok=$true; workmode=$Modes[$mode]}
-            if ($mode -eq 2) { $result.note = "Super reaches about 100 C and takes about 100 seconds to stabilize." }
-            return $result
-        }
-        "led" {
-            $value = if ($Arg1 -eq "raw") { $RawArgs } else { $LedPresets[$Arg1] }
-            if ($value -cnotmatch '\A[0-9A-Za-z_\-]+\z') {
-                throw "Use a listed LED preset or raw letters, digits, underscores and hyphens."
-            }
-            $reply = Invoke-Query $ip "ascset" "0,ledset,$value"
-            $header = $reply.STATUS | Select-Object -First 1
-            if ($header.Msg -match 'not in \((day|dark)\)mode now') {
-                throw "Adjust the light once in the official Avalon Family App to unlock remote LED control."
-            }
-            if (!(Test-Ack $reply "I" 118)) { throw "Device rejected LED setting." }
-            return @{ok=$true}
-        }
-        "fan" {
-            $result = @{ok=$true}
-            if ($Arg1 -eq "auto") {
-                $before = Get-Telemetry $ip
-                $temp = $before.temp_max
-                $rpm = Get-Number $before.fan_rpm
-                $result.fan_rpm_before = $rpm
-                if ($null -ne $temp -and $temp -lt 85.0 -and ($null -eq $rpm -or $rpm -gt 900)) {
-                    if (!(Test-Ack (Invoke-Query $ip "ascset" "0,fan-spd,15"))) { throw "Device rejected fan setting." }
-                    Start-Sleep -Seconds 10
-                } elseif ($null -ne $temp -and $temp -lt $MaxSafeTemp -and $null -ne $rpm -and $rpm -gt 1800) {
-                    if (!(Test-Ack (Invoke-Query $ip "ascset" "0,fan-spd,40"))) { throw "Device rejected fan setting." }
-                    Start-Sleep -Seconds 6
-                }
-                $wire = "0,fan-spd,-1"
-                $delay = 6
-            } else {
-                $speed = 0
-                if (!([int]::TryParse($Arg1, [ref]$speed)) -or $speed -lt 15 -or $speed -gt 100) {
-                    throw "Use auto or a fan percentage from 15 to 100."
-                }
-                if ($speed -lt 50) { Assert-Temperature $ip }
-                $wire = "0,fan-spd,$speed"
-                $delay = 15
-            }
-            if (!(Test-Ack (Invoke-Query $ip "ascset" $wire))) { throw "Device rejected fan setting." }
-            Start-Sleep -Seconds $delay
-            $reading = Get-Telemetry $ip
-            $result.fan_rpm = $reading.fan_rpm
-            $result.fan_ratio = $reading.fan_ratio
-            return $result
-        }
+        "doctor" { return Get-Diagnosis $ip }
+        "schedule" { return Get-Schedule $ip }
+        "preset" { return Invoke-Preset $ip $Arg1 }
+        { $_ -in @("mode", "led", "fan") } { return Invoke-Setting $ip $Command $Arg1 }
         "reboot" {
             if (!$ConfirmAction) { throw "Reboot requires -ConfirmAction." }
             Assert-RebootReady $ip
@@ -1144,10 +1757,8 @@ function Invoke-Control {
             if ($Arg1 -in @("estats", "stats", "devs")) { return Get-Telemetry $ip }
             $reply = Invoke-Query $ip ($Arg1.ToLowerInvariant())
             $record = $reply.($Arg1.ToUpperInvariant()) | Select-Object -First 1
-            if ($Arg1 -eq "version") {
-                foreach ($key in @("DNA", "MAC")) {
-                    if ([string]$record.$key -cne "") { $record.$key = "***" }
-                }
+            foreach ($key in @("DNA", "MAC", "URL", "User")) {
+                if ([string]$record.$key -cne "") { $record.$key = "***" }
             }
             return $record
         }
@@ -1156,7 +1767,7 @@ function Invoke-Control {
 }
 
 if ($Command -in @("help", "--help", "-h")) {
-    Write-Output "Commands: discover [-Subnet], add ALIAS IP, list, status [-SaveBaseline], check-pool, init-pool [-ConfirmAction] [-FixBackupSlots], mode LEVEL, led PRESET, fan VALUE, reboot [-ConfirmAction], power STATE, raw COMMAND. Use -Target for an IP or alias."
+    Write-Output "Commands: discover [-Subnet], add ALIAS IP, list, status [-SaveBaseline], check-pool, init-pool [-ConfirmAction] [-FixBackupSlots], mode LEVEL, led PRESET, fan VALUE, preset quiet|cool|balanced, doctor [-All], trend [-Target IP] [-Limit N] [-Html], schedule -Night HH:MM -Day HH:MM [-NightAction ACTION] [-DayAction ACTION] [-WeekendNight HH:MM -WeekendDay HH:MM], reboot [-ConfirmAction], power on|off [-ConfirmAction], raw COMMAND. Trend uses the latest 24 samples by default (range 1-200). Use -Target for an IP or alias."
     exit 0
 }
 

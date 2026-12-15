@@ -5,6 +5,7 @@ __pycache__/
 *.jsonl
 devices.json
 state.json
-nano3s_test_report*.md
+history.json
+trend_chart.html
 .env
 .nano3s_poc/
