@@ -7,5 +7,7 @@ devices.json
 state.json
 history.json
 trend_chart.html
+nano3s_test_report*.md
 .env
 .nano3s_poc/
+.avalon_home_poc/
