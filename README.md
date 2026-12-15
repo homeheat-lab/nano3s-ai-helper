@@ -6,10 +6,9 @@ Read chip temperature, check miner health, and switch modes over your local LAN 
 
 ![Nano 3S AI Helper Demo Preview](demo.gif)
 
-## Choose your guide
+## Deployment
 
-- **All-in-one (Nano 3S, Mini 3 & Avalon Q)**: [AVALON_HOME_AI_DEPLOY.md](AVALON_HOME_AI_DEPLOY.md) — auto-detects models, protects model-specific temperature/fan limits, and supports registered group controls (`--all`).
-- **Nano 3S only**: [NANO3S_AI_DEPLOY.md](NANO3S_AI_DEPLOY.md) — single-model guide with RGB light presets and Nano 3S safety defaults.
+[AVALON_HOME_AI_DEPLOY.md](./AVALON_HOME_AI_DEPLOY.md) is the sole deployment guide for Nano 3S, Mini 3, and Avalon Q, including single-device Nano 3S setups. [NANO3S_AI_DEPLOY.md](./NANO3S_AI_DEPLOY.md) is the Nano 3S quick-start entry point.
 
 ## What's new in v0.2.0
 
@@ -21,7 +20,7 @@ Read chip temperature, check miner health, and switch modes over your local LAN 
 ## Quick start
 
 1. Connect your computer and miner(s) to the same LAN.
-2. Give [AVALON_HOME_AI_DEPLOY.md](AVALON_HOME_AI_DEPLOY.md) (or [NANO3S_AI_DEPLOY.md](NANO3S_AI_DEPLOY.md)) to an AI assistant that can save files and run local commands (Python 3.8+ or built-in Windows PowerShell 5.1).
+2. Give [AVALON_HOME_AI_DEPLOY.md](AVALON_HOME_AI_DEPLOY.md) to an AI assistant that can save files and run local commands (Python 3.8+ or built-in Windows PowerShell 5.1).
 3. Run the setup prompt, verify device ownership, and try `status` or `doctor`.
 
 ## Tested firmware & safety

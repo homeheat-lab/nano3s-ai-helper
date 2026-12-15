@@ -6,10 +6,9 @@
 
 ![Nano 3S AI Helper 演示预览](demo.gif)
 
-## 选择部署指南
+## 部署指南
 
-- **三合一全系版（Nano 3S / Mini 3 / Avalon Q）**：[AVALON_HOME_AI_DEPLOY.md](AVALON_HOME_AI_DEPLOY.md) — 自动识别机型并应用各自温控/风速保护线，支持已授权设备一键群控（`--all`）。
-- **Nano 3S 单机版**：[NANO3S_AI_DEPLOY.md](NANO3S_AI_DEPLOY.md) — 专注 Nano 3S 单机控制与 RGB 灯光情景。
+[AVALON_HOME_AI_DEPLOY.md](./AVALON_HOME_AI_DEPLOY.md) 是 Nano 3S、Mini 3 和 Avalon Q 的唯一主部署文件，也适用于单台 Nano 3S。[NANO3S_AI_DEPLOY.md](./NANO3S_AI_DEPLOY.md) 保留为 Nano 3S 快速引导入口。
 
 ## v0.2.0 主要更新
 
@@ -21,7 +20,7 @@
 ## 快速开始
 
 1. 让电脑与矿机接入同一局域网。
-2. 将 [AVALON_HOME_AI_DEPLOY.md](AVALON_HOME_AI_DEPLOY.md)（或 [NANO3S_AI_DEPLOY.md](NANO3S_AI_DEPLOY.md)）交给能保存文件、运行本机命令的 AI 助手（支持 Python 3.8+ 或 Windows 自带 PowerShell 5.1）。
+2. 将 [AVALON_HOME_AI_DEPLOY.md](AVALON_HOME_AI_DEPLOY.md)交给能保存文件、运行本机命令的 AI 助手（支持 Python 3.8+ 或 Windows 自带 PowerShell 5.1）。
 3. 发送指南中的初始化提示词，核对设备归属后即可使用 `status` 或 `doctor`。
 
 ## 实测固件与安全提醒

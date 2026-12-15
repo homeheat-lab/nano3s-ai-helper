@@ -1,4 +1,4 @@
-# Avalon Home 全家桶日常控制 · v0.1.0
+# Avalon Home 全家桶日常控制 · v0.2.0
 
 本版实测固件为 Nano 3S (`25021401_56abae7`)、Mini 3 (`25022401_cb28ba7`) 和 Avalon Q (`25052001_a17c396`)。设备能力以当前实测固件为准，后续官方新版固件如有新增支持，欢迎在 GitHub Discussions 反馈。
 
@@ -7,6 +7,10 @@
 - 电脑和矿机须在同一家庭局域网。将附录 A 保存为用户主目录下 `.avalon_home_poc/SKILL.md`，在同一目录保存附录 B 的 Python 3.8+ 标准库脚本或附录 C 的 Windows PowerShell 5.1 原生脚本。可用环境变量 `AVALON_HOME_DIR` 指定状态目录。PowerShell 脚本、状态文件和输出使用 UTF-8 无 BOM，Python 标准输出为 ASCII。
 - `discover` 向 UDP 10001 广播，逐个查询候选地址的 `version`。没有识别结果时，回退扫描本地 RFC1918 IPv4 /24。也可用 `--subnet` 或 `-Subnet` 指定私网 /24。识别优先看 `MODEL`、`PROD`、`Type`，这些字段没有型号指纹时再看 `LVERSION`。查不到型号或身份字段互相冲突的设备使用 `unknown`。
 - `devices.json` 保存每台机器的地址、型号、固件和配置档。发现只返回候选，不写登记表。核对归属后逐台用 `add IP [--name NAME]` 或 `add IP [-Name NAME]` 登记，`--all` / `-All` 仅操作已授权登记地址。控制前在官方 Avalon Family App 核对识别结果和目标，发现陌生设备时先核实授权。
+
+可直接把本文件交给能保存文件和运行本机命令的 AI 助手，并发送以下提示词。
+
+> 请按本指南部署 Avalon Home 控制脚本，先只读发现设备。列出候选设备和识别出的型号，等我确认设备归属后再登记，并运行一次只读状态检查。
 
 ## 日常用法
 
@@ -41,14 +45,20 @@
 | 配置档 | 最高温度保护 | 手动风扇范围 | 灯光 |
 | --- | --- | --- | --- |
 | Nano 3S | 105°C | 15%–100% | 六种设置 |
-| Mini 3、Avalon Q、未知型号 | 90°C | 50%–100% | 无 |
+| Mini 3 | 105°C | 50%–100% | 无 |
+| Avalon Q、未知型号 | 90°C | 50%–100% | 无 |
 
-- 温度缺测或达到保护阈值时，仅允许切节能档或从高功耗退至标准档。高功耗档要求风扇转速有效且大于零，手动风扇低于 50% 时双向联锁。恢复自动或设置至少 50% 并收到固件确认后，才能解除本地低风速记录。自动风扇由固件接管，查看后续状态确认转速变化。
+- Mini 3 的芯片峰值温度达到 100°C 时，`doctor` 提示 `TEMP_HIGH`，达到 105°C 时提示 `TEMP_CRITICAL`。97–99°C 时可从节能档切回标准档。
+- 任何机型的温度缺测或达到保护阈值时，仍可切节能档或从高功耗退至标准档。高功耗档要求风扇转速有效且大于零，手动风扇低于 50% 时双向联锁。恢复自动或设置至少 50% 并收到固件确认后，才能解除本地低风速记录。自动风扇由固件接管，查看后续状态确认转速变化。
 - Nano 3S 的安静情景依次切节能档、恢复自动风扇并熄灯。降温情景先设 70% 风扇再切标准档。均衡情景切标准档、恢复自动风扇并设暖灯。其他型号的安静和均衡只切档，降温切标准档并尝试 70%，固件拒绝手动风扇时会注明。强劲情景切高功耗档。Nano 3S 灯光可能延迟 8–12 秒，约 10 秒后回读。如提示解锁灯光，请先在官方 Avalon Family App 调一次灯，再重试。
 - 能效情景（`efficient`）使用 Nano 3S 社区实测设定，依次切标准档、设 54% 风扇并熄灯。Mini 3、Avalon Q 和未知型号切标准档并将风扇设为自动。
 - 软关机须用户明确确认并有人在机旁。Nano 3S 当前实测固件不支持 TCP 4028 软开关机。其他配置档实验性探测先用矿机时间加 5 秒的格式，拒绝后尝试无时间戳格式。接收确认后等待 8 秒复查遥测，需核对固件返回与实际待机或唤醒。远程唤醒失败时用机身键或官方 App。若固件拒绝软关机，可用额定负载符合要求的智能插座作为现场备选。先退到节能档，并按设备手册完成散热与停机，确认后再切插座电源。
 - 改矿池和重启须用户二次确认。初始化须能读取全部三槽，且尚未配置和锁定。备用槽同步用 `--fix-backup-slots` 或 `-FixBackupSlots`，沿用槽 0 的地址和账号。管理员口令在本机通过 `AVALON_PASSWORD` 提供，缺省采用出厂默认值。写入后重启并复查三槽。重启冷却期为 300 秒。
-- 定时预览直接读取本机电脑系统时间与时区，无需 IP 定位或云端账号，也不会创建系统定时任务。对单台或全组预览时，每台返回 `weekdays`、`weekend` 及 `timezone_source`，并在 `local_time` 显示预览时的本机时间和 UTC 偏移。各组时间使用 24 小时制，同组夜间与日间时间须不同。周末参数须成对提供，省略时沿用工作日时间。`daily` 保留原格式并显示工作日时间。外出控制应通过已授权且受保护的家中会话，勿把矿机控制端口暴露到公网。使用完毕后按需恢复设备和电脑原设置。
+- 定时预览直接读取本机电脑系统时间与时区，无需 IP 定位或云端账号，也不会创建系统定时任务。对单台或全组预览时，每台返回 `weekdays`、`weekend` 及 `timezone_source`，并在 `local_time` 显示预览时的本机时间和 UTC 偏移。各组时间使用 24 小时制，同组夜间与日间时间须不同。周末参数须成对提供，省略时沿用工作日时间。`daily` 保留原格式并显示工作日时间。使用完毕后按需恢复设备和电脑原设置。
+
+## 5G 远程中继
+
+外出时可用手机通过 5G 接入已授权且受保护的 AI 会话，由家中常开的局域网电脑执行本指南的本机命令。控制前核对目标设备，勿把矿机控制端口暴露到公网。
 
 ## 附录 A · `SKILL.md`
 
@@ -127,7 +137,7 @@ STANDARD_PRESETS = {
 PROFILES = {
     "nano3s": dict(max_safe_temp=105.0, min_fan=15, super_min_fan=50,
                    has_led=True, presets=NANO_PRESETS),
-    "mini3": dict(max_safe_temp=90.0, min_fan=50, super_min_fan=50,
+    "mini3": dict(max_safe_temp=105.0, min_fan=50, super_min_fan=50,
                   has_led=False, presets=STANDARD_PRESETS),
     "avalonq": dict(max_safe_temp=90.0, min_fan=50, super_min_fan=50,
                     has_led=False, presets=STANDARD_PRESETS),
@@ -1179,7 +1189,7 @@ $NanoPresets = @{
 }
 $Profiles = @{
     nano3s=@{max_safe_temp=105.0; min_fan=15; super_min_fan=50; has_led=$true; presets=$NanoPresets}
-    mini3=@{max_safe_temp=90.0; min_fan=50; super_min_fan=50; has_led=$false; presets=$StandardPresets}
+    mini3=@{max_safe_temp=105.0; min_fan=50; super_min_fan=50; has_led=$false; presets=$StandardPresets}
     avalonq=@{max_safe_temp=90.0; min_fan=50; super_min_fan=50; has_led=$false; presets=$StandardPresets}
     unknown=@{max_safe_temp=90.0; min_fan=50; super_min_fan=50; has_led=$false; presets=$StandardPresets}
 }
